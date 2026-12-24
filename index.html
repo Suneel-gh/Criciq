@@ -99,7 +99,7 @@ function openWicketModal(){
 }
 function recordWicket(playerOut=state?.striker,type="bowled"){
  if(!state||state.complete||innings().completed)return;
- try{snap();state=E.recordDelivery(state,{striker:state.striker,nonStriker:state.nonStriker,bowler:state.bowler,extrasType:$("deliveryType").value,wicket:{type,playerOut}});$("deliveryType").value="none";transitionChoice={striker:"",nonStriker:"",bowler:""};save();render();}
+ try{snap();state=E.recordDelivery(state,{striker:state.striker,nonStriker:state.nonStriker,bowler:state.bowler,extrasType:"none",wicket:{type,playerOut}});transitionChoice={striker:"",nonStriker:"",bowler:""};save();render();}
  catch(e){history.pop();alert(e.message);}
 }
 function renderTable(i){
@@ -130,9 +130,7 @@ function render(){
  $("recentBalls").innerHTML=recent.length?recent.map(d=>{let label=d.wicket?"W":d.extrasType==="wide"?"wd":d.extrasType==="no-ball"?"nb":String(d.batterRuns);return '<span class="ball '+(d.wicket?"out":d.batterRuns===4?"boundary":d.batterRuns===6?"six":"")+'">'+label+'</span>';}).join(""):'<span class="muted">No balls yet</span>';
  $("overLabel").textContent="Over "+(Math.floor(i.legalBalls/6)+1);
  $("snapshot").innerHTML='<div class="statline"><span>Run rate</span><strong>'+E.runRate(i).toFixed(2)+'</strong></div><div class="statline"><span>Boundaries</span><strong>'+i.batters.reduce((s,p)=>s+p.fours+p.sixes,0)+'</strong></div><div class="statline"><span>Extras</span><strong>'+i.extras.total+'</strong></div><div class="statline"><span>Wickets remaining</span><strong>'+Math.max(0,i.batters.length-1-i.wickets)+'</strong></div><div class="statline"><span>Current partnership</span><strong>'+i.currentPartnership.runs+' runs / '+i.currentPartnership.balls+' balls</strong></div>';
- $("battingInningsName").textContent=state.teams[i.batting];$("battingTable").innerHTML=renderTable(i);
- $("bowlingTable").innerHTML='<table><thead><tr><th>Bowler</th><th class="num">O</th><th class="num">R</th><th class="num">W</th><th class="num">Wd</th><th class="num">Nb</th><th class="num">Econ</th></tr></thead><tbody>'+
- i.bowlers.filter(p=>p.ballsBowled||p.wickets||p.wides||p.noBalls).map(p=>'<tr><td>'+esc(p.name)+'</td><td class="num">'+Math.floor(p.ballsBowled/6)+'.'+p.ballsBowled%6+'</td><td class="num">'+p.runsConceded+'</td><td class="num">'+p.wickets+'</td><td class="num">'+p.wides+'</td><td class="num">'+p.noBalls+'</td><td class="num">'+(p.ballsBowled?(p.runsConceded/(p.ballsBowled/6)).toFixed(2):"—")+'</td></tr>').join("")+'</tbody></table>';
+ 
  
  $("undoBtn").disabled=!history.length;
  $("status").textContent=i.completed?"INNINGS COMPLETE":"IN PROGRESS";
@@ -143,8 +141,12 @@ function render(){
 function finish(){
  try{
   if(state.currentInnings===0&&state.inningsCount===2){state=E.advanceInnings(state);history=[];transitionChoice={striker:"",nonStriker:"",bowler:""};save();render();return;}
-  state=E.finishMatch(state);save();renderSummary();
+  state=E.finishMatch(state);archiveCompletedMatch();save();renderSummary();
  }catch(e){alert(e.message);}
+}
+function archiveCompletedMatch(){
+ const key="criciq-series-v1";let archive=[];try{archive=JSON.parse(localStorage.getItem(key)||"[]");}catch(e){}
+ if(!archive.some(m=>m.id===state.id)){archive.push(clone(state));localStorage.setItem(key,JSON.stringify(archive));}
 }
 function impactRows(){
  const rows=state.innings.flatMap((inn,idx)=>inn.batters.map(p=>({name:p.name,team:state.teams[inn.batting],runs:p.runs,balls:p.balls,wickets:0,overs:0,maidens:0,conceded:0,outs:p.out?1:0,innings:idx+1})));
@@ -162,9 +164,14 @@ function renderSeriesAward(){
  const key="criciq-series-v1";let archive=[];try{archive=JSON.parse(localStorage.getItem(key)||"[]");}catch(e){}
  const series=state.seriesName;
  if(!series)return '<p class="muted">Add a series name during match setup to track series-wide award recommendations across completed matches on this device.</p>';
- const all=archive.filter(m=>m.seriesName===series).flatMap(m=>m.innings.flatMap(inn=>inn.batters.map(p=>({name:p.name,runs:p.runs,wickets:0,team:m.teams[inn.batting]}))));
- state.innings.forEach(inn=>inn.batters.forEach(p=>{let r=all.find(x=>x.name===p.name);if(r)r.runs+=p.runs;else all.push({name:p.name,runs:p.runs,wickets:0,team:state.teams[inn.batting]});}));
- const best=all.sort((a,b)=>b.runs-a.runs)[0];return '<div class="statline"><span>Man of the Series (runs leader)</span><strong>'+(best?esc(best.name)+" · "+best.runs+" runs":"Pending")+'</strong></div><p class="impact">Series award is a provisional stats-based shortlist using matches saved on this browser. Add bowling figures and match impact across the series before final selection; ICC does not prescribe a universal points formula.</p>';
+ const matches=archive.filter(m=>m.seriesName===series);
+ const agg={};
+ matches.forEach(m=>m.innings.forEach(inn=>{
+  inn.batters.forEach(p=>{const k=state.teams[0]===m.teams[0]&&state.teams[1]===m.teams[1]?p.name:m.teams.join("|")+p.name;const r=agg[k]||(agg[k]={name:p.name,runs:0,wickets:0,balls:0,outs:0,team:m.teams[inn.batting],matches:0});r.runs+=p.runs;r.balls+=p.balls;r.outs+=p.out?1:0;});
+  inn.bowlers.forEach(p=>{const k=m.teams.join("|")+p.name;const r=agg[k]||(agg[k]={name:p.name,runs:0,wickets:0,balls:0,outs:0,team:m.teams[inn.bowling],matches:0});r.wickets+=p.wickets;r.balls+=p.ballsBowled;r.runs+=p.runsConceded;});
+ }));
+ const leaders=Object.values(agg).map(p=>({...p,impact:p.runs+p.wickets*20+(p.balls?Math.max(0,(p.runs/p.balls*100)-100)*.15:0)})).sort((a,b)=>b.impact-a.impact);
+ const best=leaders[0];return '<div class="statline"><span>Matches archived in series</span><strong>'+matches.length+'</strong></div><div class="statline"><span>Man of the Series recommendation</span><strong>'+(best?esc(best.name)+" · "+best.runs+" runs · "+best.wickets+" wickets":"Pending")+'</strong></div><p class="impact">Criciq ranks aggregate batting, bowling and strike-rate contributions across completed matches stored on this browser. This is a transparent shortlist, not an official ICC points formula; the award remains a panel decision.</p>';
 }
 function renderSummary(){
  const a=state.innings[0],b=state.innings[1];$("resultHeadline").textContent=state.result;

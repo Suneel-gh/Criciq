@@ -13,7 +13,7 @@
   function makeInnings(batting, bowling, roster) {
     return { batting, bowling, batters: roster.map(player), bowlers: [], total: 0, wickets: 0,
       legalBalls: 0, extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0, penalty: 0, total: 0 },
-      deliveries: [], partnerships: [], currentPartnership: { runs: 0, balls: 0, batterNames: [] },
+      deliveries: [], partnerships: [], previousOverBowler: null, currentPartnership: { runs: 0, balls: 0, batterNames: [] },
       fallOfWickets: [], completed: false, completionReason: null };
   }
   function createMatch(config) {

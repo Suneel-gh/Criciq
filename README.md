@@ -1,23 +1,26 @@
-# Criciq — Cricket Match Tracker
+# Criciq — Cricket Scoring & Match Analytics
 
-Criciq is a browser-based cricket scoring and match analytics application. The first version is a zero-dependency, responsive web app that runs locally in the browser.
+Criciq is a responsive, offline-capable cricket scoring app. It uses a dedicated ball-by-ball engine as the single source of truth for the innings score, batting card, bowling figures and match result.
+
+## Live app
+Once the GitHub Pages deployment completes: https://suneel-gh.github.io/Criciq/
 
 ## Features
-- Create a match with teams, player names, overs and innings format.
-- Ball-by-ball scoring for runs, wickets, wides, no-balls, byes and leg-byes.
-- Live innings scoreboard, over progression, batter and bowler figures.
-- Player performance summaries and match result summary.
-- Undo the last delivery.
-- Save match state in browser local storage.
+- Create a match with two teams, player rosters, overs and innings format.
+- Ball-by-ball runs with legal deliveries, wides, no-balls, byes and leg-byes.
+- Dismissal recording: bowled, caught, LBW, stumped, run out, hit wicket and obstructing the field.
+- Correct legal-ball and over progression; extras are separated from batter runs.
+- Batter figures, bowler figures, run rate, partnerships and fall of wickets.
+- Bowling restrictions: no consecutive overs and maximum overs per bowler.
+- Innings transition, chase target and match result.
+- Undo the last delivery and export the match as JSON.
+- Browser local-storage persistence for offline scoring.
 
-## Run
+## Run locally
 Open `index.html` in a modern browser. No build step or server is required.
 
-## Data
-Match data is stored in the browser's local storage on the device. This starter version does not yet provide accounts, cloud sync, multi-device live scoring or official scoring-provider integrations.
+## Tests
+Run `npm test` with Node.js 20 or later.
 
-## Roadmap
-1. Core scoring and scorecard.
-2. Detailed player/team analytics and match history.
-3. Cloud accounts, shared scoring and live spectator view.
-4. Tournament management, exports and advanced insights.
+## Data and limitations
+Match data is stored locally in the current browser/device. There are no user accounts, cloud sync, shared live scoring, tournament administration or official scoring-provider integrations yet. The scorer should be used as a manual scorekeeping tool; unusual playing conditions and competition-specific regulations may require manual judgement.

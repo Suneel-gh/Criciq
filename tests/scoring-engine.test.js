@@ -3,9 +3,10 @@ const assert = require("node:assert/strict");
 require("../cricket-engine.js");
 const E = globalThis.CriciqEngine;
 function match(overs=10, inningsCount=2) {
-  return E.createMatch({name:"Engine test",teams:["A","B"],players:[
+  const created=E.createMatch({name:"Engine test",teams:["A","B"],players:[
     ["A1","A2","A3","A4"],["B1","B2","B3","B4"]
   ],oversLimit:overs,inningsCount});
+  return E.setCrease(created,{striker:created.players[E.current(created).batting][0],nonStriker:created.players[E.current(created).batting][1],bowler:created.players[E.current(created).bowling][0]});
 }
 function ball(m, input={}) {
   return E.recordDelivery(m,{striker:m.striker,nonStriker:m.nonStriker,bowler:m.bowler,extrasType:"none",batterRuns:0,...input});

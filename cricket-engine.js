@@ -47,6 +47,7 @@
     const bowlerName = input.bowler || match.bowler;
     if (!batter || !other || batter.name === other.name || !bowlerName) throw new Error("Select two different batters and a bowler.");
     if (batter.out || other.out) throw new Error("A dismissed batter cannot face a delivery.");
+    if (innings.legalBalls > 0 && innings.legalBalls % 6 === 0 && bowlerName === innings.previousOverBowler) throw new Error("A bowler cannot bowl consecutive overs.");
     const extrasType = input.extrasType || "none";
     if (!["none", "wide", "no-ball", "bye", "leg-bye"].includes(extrasType)) throw new Error("Unsupported extras type.");
     const batterRuns = Math.max(0, Math.min(6, Math.floor(Number(input.batterRuns) || 0)));
@@ -83,6 +84,7 @@
     const completedForStrike = extrasType === "wide" || extrasType === "bye" || extrasType === "leg-bye" ? completedRuns : batterRuns;
     if (completedForStrike % 2) swapEnds(match);
     innings.currentPartnership.runs += total;
+    innings.currentPartnership.batterNames = [match.striker, match.nonStriker].filter(Boolean);
     if (legal) innings.currentPartnership.balls++;
     const delivery = { number: innings.deliveries.length + 1, over: Math.floor((innings.legalBalls - (legal ? 1 : 0)) / 6) + 1,
       legal, extrasType, batterRuns, completedRuns, total, wicket: wicket ? clone(wicket) : null };

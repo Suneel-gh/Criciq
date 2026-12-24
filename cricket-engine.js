@@ -24,10 +24,13 @@
     if (!teams[0] || !teams[1] || teams[0] === teams[1]) throw new Error("Team names must be different.");
     if (players.some(list => list.length < 2 || new Set(list).size !== list.length)) throw new Error("Each team needs at least two uniquely named players.");
     const oversLimit = Math.max(1, Math.min(50, Number(config.oversLimit) || 20));
+    const tossWinner = Number(config.tossWinner) === 1 ? 1 : 0;
+    const tossDecision = config.tossDecision === "field" ? "field" : "bat";
+    const batting = tossDecision === "bat" ? tossWinner : 1 - tossWinner;
     return { id: "criciq-" + Date.now(), name: String(config.name || "Cricket Match"), teams, players, oversLimit,
-      inningsCount: config.inningsCount === 1 ? 1 : 2, innings: [makeInnings(0, 1, players[0])],
-      currentInnings: 0, striker: players[0][0], nonStriker: players[0][1], bowler: players[1][0],
-      complete: false, result: null, createdAt: new Date().toISOString() };
+      inningsCount: config.inningsCount === 1 ? 1 : 2, innings: [makeInnings(batting, 1-batting, players[batting])],
+      currentInnings: 0, striker: null, nonStriker: null, bowler: null, tossWinner, tossDecision,
+      seriesName: String(config.seriesName || "").trim(), complete: false, result: null, createdAt: new Date().toISOString() };
   }
   const current = match => match.innings[match.currentInnings];
   const legalOvers = innings => Math.floor(innings.legalBalls / 6) + "." + (innings.legalBalls % 6);
@@ -138,8 +141,9 @@
     const match = clone(original), first = current(match);
     if (!first.completed) throw new Error("Complete the first innings before starting the next innings.");
     if (match.inningsCount !== 2 || match.currentInnings !== 0) throw new Error("There is no second innings to start.");
-    match.innings.push(makeInnings(1, 0, match.players[1]));
-    match.currentInnings = 1; match.striker = match.players[1][0]; match.nonStriker = match.players[1][1]; match.bowler = match.players[0][0];
+    const secondBatting = 1-first.batting;
+    match.innings.push(makeInnings(secondBatting, first.batting, match.players[secondBatting]));
+    match.currentInnings = 1; match.striker = null; match.nonStriker = null; match.bowler = null;
     return match;
   }
   function finishMatch(original) {

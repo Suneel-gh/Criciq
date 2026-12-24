@@ -104,7 +104,7 @@
       else match.nonStriker = null;
     }
     innings.deliveries.push(delivery);
-    if (legal && innings.legalBalls % 6 === 0) swapEnds(match);
+    if (legal && innings.legalBalls % 6 === 0) { innings.previousOverBowler = bowlerName; swapEnds(match); }
     if (innings.wickets >= innings.batters.length - 1) { innings.completed = true; innings.completionReason = "all-out"; }
     if (innings.legalBalls >= match.oversLimit * 6) { innings.completed = true; innings.completionReason = "overs-completed"; }
     if (match.currentInnings === 1 && innings.total > match.innings[0].total) { innings.completed = true; innings.completionReason = "target-chased"; }
@@ -113,6 +113,9 @@
   function setCrease(original, values) {
     const match = clone(original), innings = current(match);
     const available = innings.batters.filter(p => !p.out).map(p => p.name);
+    const nextStriker = values.striker !== undefined ? values.striker : match.striker;
+    const nextNonStriker = values.nonStriker !== undefined ? values.nonStriker : match.nonStriker;
+    if (nextStriker && nextNonStriker && nextStriker === nextNonStriker) throw new Error("Striker and non-striker must be different.");
     if (values.striker && !available.includes(values.striker)) throw new Error("Selected striker is unavailable.");
     if (values.nonStriker && !available.includes(values.nonStriker)) throw new Error("Selected non-striker is unavailable.");
     if (values.striker && values.nonStriker && values.striker === values.nonStriker) throw new Error("Striker and non-striker must be different.");
@@ -120,6 +123,11 @@
     if (values.nonStriker !== undefined) match.nonStriker = values.nonStriker;
     if (values.bowler !== undefined) {
       if (!match.players[innings.bowling].includes(values.bowler)) throw new Error("Bowler must belong to the fielding team.");
+      if (innings.deliveries.length && innings.legalBalls % 6 !== 0 && values.bowler !== match.bowler) throw new Error("A bowler can only be changed at the end of an over.");
+      if (innings.legalBalls > 0 && innings.legalBalls % 6 === 0 && values.bowler === innings.previousOverBowler) throw new Error("A bowler cannot bowl consecutive overs.");
+      const maxBowlerBalls = Math.ceil(match.oversLimit / 5) * 6;
+      const existing = innings.bowlers.find(p => p.name === values.bowler);
+      if (existing && existing.ballsBowled >= maxBowlerBalls) throw new Error("This bowler has reached the maximum overs allowed.");
       match.bowler = values.bowler;
     }
     return match;

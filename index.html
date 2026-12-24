@@ -62,7 +62,7 @@ function start(){
  history=[];save();show("match");render();
 }
 function setSelection(field,value){try{state=E.setCrease(state,{[field]:value});save();render();}catch(e){alert(e.message);render();}}
-function transitionRequired(i){return !i.completed&&!state.complete&&(!state.striker||!state.nonStriker||!state.bowler||(i.legalBalls>0&&i.legalBalls%6===0));}
+function transitionRequired(i){const overChange=i.legalBalls>0&&i.legalBalls%6===0;const bowlerChangeNeeded=overChange&&(!state.bowler||state.bowler===i.previousOverBowler);return !i.completed&&!state.complete&&(!state.striker||!state.nonStriker||!state.bowler||bowlerChangeNeeded);}
 function renderTransition(i){
  const panel=$("transitionPanel"),needed=transitionRequired(i);panel.classList.toggle("hidden",!needed);
  if(!needed){$("creaseSummary").textContent="Batting: "+state.striker+" * and "+state.nonStriker+" · Bowling: "+state.bowler;return;}

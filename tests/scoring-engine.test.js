@@ -81,5 +81,20 @@ test("a completed first innings can advance to a chase",()=>{
   for(let n=0;n<6;n++)m=ball(m,{batterRuns:1});
   m=E.advanceInnings(m);
   assert.equal(m.currentInnings,1);assert.equal(E.current(m).batting,1);
-  assert.equal(m.striker,"B1");assert.equal(m.nonStriker,"B2");
+  assert.equal(m.striker,null);assert.equal(m.nonStriker,null);assert.equal(m.bowler,null);
+  m=E.setCrease(m,{striker:"B1",nonStriker:"B2",bowler:"A1"});
+  assert.equal(m.striker,"B1");assert.equal(m.nonStriker,"B2");assert.equal(m.bowler,"A1");
+});
+
+test("toss winner choosing field sends the other team in to bat first",()=>{
+  const m=E.createMatch({name:"Toss test",teams:["A","B"],players:[["A1","A2"],["B1","B2"]],oversLimit:5,inningsCount:2,tossWinner:1,tossDecision:"field"});
+  assert.equal(E.current(m).batting,0);
+  assert.equal(E.current(m).bowling,1);
+  assert.equal(m.striker,null);
+});
+test("a dismissed batter cannot be selected again",()=>{
+  let m=ball(match(),{wicket:{type:"bowled",playerOut:"A1"}});
+  assert.throws(()=>E.setCrease(m,{striker:"A1"}),/unavailable/);
+  m=E.setCrease(m,{striker:"A3"});
+  assert.equal(m.striker,"A3");
 });

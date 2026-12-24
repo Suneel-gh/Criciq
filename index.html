@@ -68,7 +68,7 @@ function renderTransition(i){
  if(!needed){$("creaseSummary").textContent="Batting: "+state.striker+" * and "+state.nonStriker+" · Bowling: "+state.bowler;return;}
  const overChange=i.legalBalls>0&&i.legalBalls%6===0;
  const needS=!state.striker,needN=!state.nonStriker,needBowler=!state.bowler||overChange;
- const available=i.batters.filter(p=>!p.out).map(p=>p.name);
+ const available=i.batters.filter(p=>!p.out&&p.balls===0&&p.runs===0&&p.name!==state.striker&&p.name!==state.nonStriker).map(p=>p.name);
  const maxBalls=Math.ceil(state.oversLimit/5)*6;
  const eligible=state.players[i.bowling].filter(name=>name!==i.previousOverBowler&&((i.bowlers.find(p=>p.name===name)?.ballsBowled||0)<maxBalls));
  const initial=needS&&needN&&!i.legalBalls;
@@ -135,6 +135,36 @@ function renderTable(i){
  bat.map(p=>'<tr><td>'+esc(p.name)+' <span class="muted">'+(p.out?esc(p.dismissal):"not out")+'</span></td><td class="num"><b>'+p.runs+'</b></td><td class="num">'+p.balls+'</td><td class="num">'+p.fours+'</td><td class="num">'+p.sixes+'</td><td class="num">'+(p.balls?(p.runs/p.balls*100).toFixed(1):"—")+'</td></tr>').join("")+
  '</tbody></table><div class="statline"><span>Extras (Wd '+extras.wides+', Nb '+extras.noBalls+', B '+extras.byes+', Lb '+extras.legByes+')</span><strong>'+extras.total+'</strong></div><div class="statline"><b>Total</b><b>'+i.total+'/'+i.wickets+' ('+E.legalOvers(i)+')</b></div></div>';
 }
+function renderRecentDeliveries(i){
+ const groups=[...new Set(i.deliveries.map(d=>d.over))].sort((a,b)=>b-a);
+ $("recentBalls").innerHTML=groups.length?groups.map(over=>{
+  const ds=i.deliveries.filter(d=>d.over===over),runs=ds.reduce((n,d)=>n+d.total,0),wickets=ds.filter(d=>d.wicket).length;
+  const balls=ds.map(d=>{const label=d.wicket?"W":d.extrasType==="wide"?"wd":d.extrasType==="no-ball"?"nb":d.extrasType==="bye"?"B":d.extrasType==="leg-bye"?"Lb":String(d.batterRuns);return '<span class="ball '+(d.wicket?"out":d.batterRuns===4?"boundary":d.batterRuns===6?"six":"")+'">'+label+'</span>';}).join("");
+  return '<div class="over-block '+(over===Math.ceil(i.legalBalls/6)?"current":"")+'"><div class="over-block-head"><span>OVER '+over+'</span><strong>'+runs+' RUNS · '+wickets+' WICKETS</strong></div><div class="balls">'+balls+'</div></div>';
+ }).join(""):'<span class="muted">No deliveries yet. Start scoring to build the over timeline.</span>';
+}
+function renderGraphs(){
+ const inningsList=state.innings;
+ $("runsGraph").innerHTML=inningsList.map(inn=>{
+  const count=Math.ceil(inn.legalBalls/6),totals=Array.from({length:count},(_,idx)=>inn.deliveries.filter(d=>d.over===idx+1).reduce((n,d)=>n+d.total,0)),max=Math.max(1,...totals);
+  return '<h3>'+esc(state.teams[inn.batting])+'</h3><div class="graph-bars">'+totals.map((v,idx)=>'<div class="graph-bar-wrap"><b>'+v+'</b><div class="graph-bar" style="height:'+Math.max(4,v/max*105)+'px"></div><small>Ov '+(idx+1)+'</small></div>').join("")+'</div>';
+ }).join("")||'<p class="muted">No over data yet.</p>';
+ const deliveries=inningsList.flatMap((inn,idx)=>inn.deliveries.map(d=>({innings:idx+1,total:d.total})));
+ if(!deliveries.length){$("progressGraph").innerHTML='<p class="muted">Scoring progression will appear after the first delivery.</p>';return;}
+ const cumulative=[];let running=0;deliveries.forEach(d=>{running+=d.total;cumulative.push(running);});
+ const w=1000,h=230,pad=34,max=Math.max(1,...cumulative);
+ const pts=cumulative.map((v,i)=>({x:pad+(deliveries.length===1?(w-pad*2)/2:i/(deliveries.length-1)*(w-pad*2)),y:h-pad-v/max*(h-pad*2),v}));
+ const path=pts.map((p,i)=>(i?"L":"M")+p.x.toFixed(1)+" "+p.y.toFixed(1)).join(" ");
+ $("progressGraph").innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Cumulative runs by delivery" style="width:100%;height:auto;overflow:visible"><line x1="'+pad+'" y1="'+(h-pad)+'" x2="'+(w-pad)+'" y2="'+(h-pad)+'" stroke="#527267"/><line x1="'+pad+'" y1="'+pad+'" x2="'+pad+'" y2="'+(h-pad)+'" stroke="#527267"/><path d="'+path+'" fill="none" stroke="#c8f169" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'+pts.filter((p,i)=>i===0||i===pts.length-1||i%Math.ceil(pts.length/8)===0).map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="5" fill="#77dfb2"><title>'+p.v+' runs</title></circle>').join("")+'</svg><div class="graph-legend"><span>● Cumulative runs</span><span>'+deliveries.length+' deliveries · '+cumulative[cumulative.length-1]+' total runs</span></div>';
+}
+function navigateMatch(view){
+ $("liveView").classList.toggle("hidden",view!=="current");
+ $("analyticsPanel").classList.toggle("hidden",view!=="stats");
+ $("graphsPanel").classList.toggle("hidden",view!=="graphs");
+ [["navCurrent","current"],["navStats","stats"],["navGraphs","graphs"]].forEach(([id,key])=>{$(id).classList.toggle("active",view===key);$(id).classList.toggle("secondary",view!==key);});
+ if(view==="stats")renderAnalytics();
+ if(view==="graphs")renderGraphs();
+}
 function render(){
  if(!state)return;const i=innings(),first=state.innings[0],target=state.currentInnings===1?first.total+1:null;
  $("liveTab").classList.add("active");$("statsTab").classList.remove("active");$("analyticsPanel").classList.add("hidden");
@@ -152,10 +182,9 @@ function render(){
  $("batters").innerHTML=[striker,non].filter(Boolean).map(p=>'<div class="player"><div><strong>'+esc(p.name)+(p.name===state.striker?' *':'')+'</strong><small>'+p.balls+' balls · '+p.fours+' fours · '+p.sixes+' sixes</small></div><strong>'+p.runs+' <small class="muted">('+(p.balls?(p.runs/p.balls*100).toFixed(1):"0.0")+' SR)</small></strong></div>').join("")||'<span class="muted">Select the incoming batter.</span>';
  const bp=i.bowlers.find(p=>p.name===state.bowler);
  $("bowlerStats").innerHTML=bp?'<div class="player"><div><strong>'+esc(bp.name)+'</strong><small>'+Math.floor(bp.ballsBowled/6)+'.'+bp.ballsBowled%6+' overs · '+bp.wides+' wides · '+bp.noBalls+' no-balls</small></div><strong>'+bp.wickets+'/'+bp.runsConceded+'</strong></div>':'<span class="muted">No deliveries yet</span>';
- const recent=i.deliveries.slice(-12);
- $("recentBalls").innerHTML=recent.length?recent.map(d=>{let label=d.wicket?"W":d.extrasType==="wide"?"wd":d.extrasType==="no-ball"?"nb":String(d.batterRuns);return '<span class="ball '+(d.wicket?"out":d.batterRuns===4?"boundary":d.batterRuns===6?"six":"")+'">'+label+'</span>';}).join(""):'<span class="muted">No balls yet</span>';
- $("overLabel").textContent="Over "+(Math.floor(i.legalBalls/6)+1);
- $("snapshot").innerHTML='<div class="statline"><span>Run rate</span><strong>'+E.runRate(i).toFixed(2)+'</strong></div><div class="statline"><span>Boundaries</span><strong>'+i.batters.reduce((s,p)=>s+p.fours+p.sixes,0)+'</strong></div><div class="statline"><span>Extras</span><strong>'+i.extras.total+'</strong></div><div class="statline"><span>Wickets remaining</span><strong>'+Math.max(0,i.batters.length-1-i.wickets)+'</strong></div><div class="statline"><span>Current partnership</span><strong>'+i.currentPartnership.runs+' runs / '+i.currentPartnership.balls+' balls</strong></div>';
+  renderRecentDeliveries(i);
+  $("overLabel").textContent="Through "+Math.ceil(i.legalBalls/6)+" overs";
+  $("snapshot").innerHTML='<div class="statline"><span>Run rate</span><strong>'+E.runRate(i).toFixed(2)+'</strong></div><div class="statline"><span>Boundaries</span><strong>'+i.batters.reduce((s,p)=>s+p.fours+p.sixes,0)+'</strong></div><div class="statline"><span>Extras</span><strong>'+i.extras.total+'</strong></div><div class="statline"><span>Wickets remaining</span><strong>'+Math.max(0,i.batters.length-1-i.wickets)+'</strong></div><div class="statline"><span>Current partnership</span><strong>'+i.currentPartnership.runs+' runs / '+i.currentPartnership.balls+' balls</strong></div>';
  
  
  $("undoBtn").disabled=!history.length;

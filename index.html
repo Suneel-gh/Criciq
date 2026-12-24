@@ -68,11 +68,11 @@ function recordRuns(value){
  if(!state||state.complete)return;const i=innings();if(i.completed)return;
  const mode=$("deliveryType").value, input={striker:state.striker,nonStriker:state.nonStriker,bowler:state.bowler,extrasType:mode};
  if(mode==="wide"||mode==="bye"||mode==="leg-bye")input.completedRuns=value;else input.batterRuns=value;
- try{snap();state=E.recordDelivery(state,input);save();render();}catch(e){history.pop();alert(e.message);}
+ try{snap();state=E.recordDelivery(state,input);$("deliveryType").value="none";save();render();}catch(e){history.pop();alert(e.message);}
 }
 function recordWicket(){
  if(!state||state.complete||innings().completed)return;
- try{snap();state=E.recordDelivery(state,{striker:state.striker,nonStriker:state.nonStriker,bowler:state.bowler,extrasType:$("deliveryType").value,wicket:{type:$("dismissalType").value,playerOut:$("dismissedPlayer").value}});save();render();}
+ try{snap();state=E.recordDelivery(state,{striker:state.striker,nonStriker:state.nonStriker,bowler:state.bowler,extrasType:$("deliveryType").value,wicket:{type:$("dismissalType").value,playerOut:$("dismissedPlayer").value}});$("deliveryType").value="none";save();render();}
  catch(e){history.pop();alert(e.message);}
 }
 function renderTable(i){
@@ -109,7 +109,7 @@ function render(){
  $("undoBtn").disabled=!history.length;
  $("finishBtn").textContent=i.completed?(state.currentInnings===0&&state.inningsCount===2?"Start second innings":"Match summary"):"Match summary";
  $("finishBtn").disabled=!i.completed;
- document.querySelectorAll("[data-run]").forEach(b=>b.disabled=i.completed||state.complete||!state.striker||!state.nonStriker);
+ document.querySelectorAll("[data-run]").forEach(b=>b.disabled=i.completed||state.complete||!state.striker||!state.nonStriker);const wicketButton=document.querySelector('[data-action="wicket"]');if(wicketButton)wicketButton.disabled=i.completed||state.complete||!state.striker||!state.nonStriker;
 }
 function finish(){
  try{

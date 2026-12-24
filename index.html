@@ -28,8 +28,10 @@
  <div class="grid">
   <div class="span12"><div class="scorehero"><div><div id="battingTeam" style="font-weight:850;font-size:17px">Strikers</div><div class="big" id="score">0/0</div><div class="overs" id="overs">0.0 overs</div><div class="scoremeta"><span id="runRate">RR 0.00</span><span id="target">Target —</span><span id="need">Need —</span></div></div><div class="right"><small>INNINGS STATUS</small><strong id="status">IN PROGRESS</strong><small id="lastBall">Ready for first ball</small></div></div></div>
   <div class="panel span7"><div class="sectionhead"><h2>Scoring controls</h2><span class="pill">BALL BY BALL</span></div><div class="field"><label>Striker</label><select id="striker"></select></div><div class="field"><label>Non-striker</label><select id="nonStriker"></select></div><div class="field"><label>Bowler</label><select id="bowler"></select></div>
-   <div class="actions"><button data-run="0" class="secondary">0</button><button data-run="1">1</button><button data-run="2">2</button><button data-run="3">3</button><button data-run="4">4</button><button data-run="6">6</button><button data-extra="wide" class="extra">Wide</button><button data-extra="noBall" class="extra">No ball</button><button data-extra="bye" class="extra">Bye</button><button data-extra="legBye" class="extra">Leg bye</button><button data-action="wicket" class="wicket">Wicket</button><button data-action="over" class="secondary">End over</button></div>
-   <p class="muted" style="font-size:12px;margin:12px 0 0">For wides/no-balls, use the extra button (one extra run is added). Bye and leg-bye buttons add one run. Use Undo to correct the last delivery.</p>
+   <div class="field"><label>Delivery type</label><select id="deliveryType"><option value="none">Legal delivery</option><option value="no-ball">No-ball (1 extra + batter runs)</option><option value="wide">Wide (1 extra + runs completed)</option><option value="bye">Bye</option><option value="leg-bye">Leg-bye</option></select></div>
+   <div class="row"><div class="field"><label>Dismissal type (when recording a wicket)</label><select id="dismissalType"><option value="bowled">Bowled</option><option value="caught">Caught</option><option value="lbw">LBW</option><option value="stumped">Stumped</option><option value="run-out">Run out</option><option value="hit-wicket">Hit wicket</option><option value="obstructing-field">Obstructing the field</option></select></div><div class="field"><label>Player dismissed</label><select id="dismissedPlayer"></select></div></div>
+   <div class="actions"><button data-run="0" class="secondary">0</button><button data-run="1">1</button><button data-run="2">2</button><button data-run="3">3</button><button data-run="4">4</button><button data-run="6">6</button><button data-action="wicket" class="wicket">Wicket</button><button data-action="over" class="secondary">End over</button></div>
+   <p class="muted" style="font-size:12px;margin:12px 0 0">Choose a delivery type first, then tap the run value. On a wide/bye/leg-bye, the value represents completed runs; on a no-ball it represents batter runs. Select dismissal details before recording a wicket.</p>
   </div>
   <div class="panel span5"><h2>Current batters</h2><div id="batters"></div><h2 style="margin-top:20px">Current bowler</h2><div id="bowlerStats"></div></div>
   <div class="panel span6"><div class="sectionhead"><h2>Recent deliveries</h2><span class="muted" id="overLabel">Over 1</span></div><div class="balls" id="recentBalls"><span class="muted">No balls yet</span></div></div>
@@ -44,86 +46,101 @@
 </section>
 <footer class="foot">CRICIQ · SCORE THE GAME. READ THE GAME.</footer>
 </main>
+<script src="cricket-engine.js"></script>
 <script>
-const $=id=>document.getElementById(id);
-const clone=o=>JSON.parse(JSON.stringify(o));
-let state=null, history=[];
-const key="criciq-match-v1";
-function player(name){return {name,runs:0,balls:0,fours:0,sixes:0,out:false,dismissal:"not out",overs:0,ballsBowled:0,maidens:0,runsConceded:0,wickets:0,wides:0,noBalls:0};}
-function makeInnings(batting,bowling,players){return {batting,bowling,players:players.map(player),total:0,wickets:0,legal:0,balls:[],completed:false};}
-function active(){return state.innings[state.current];}
-function overs(i){return Math.floor(i.legal/6)+"."+(i.legal%6);}
-function rate(i){return i.legal?((i.total/(i.legal/6))||0).toFixed(2):"0.00";}
-function save(){if(state)localStorage.setItem(key,JSON.stringify(state));}
-function names(i){return i.players.map(p=>p.name);}
-function fillSelect(id,list,selected){const el=$(id);el.innerHTML=list.map(n=>'<option '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join("");}
+const $=id=>document.getElementById(id), clone=x=>JSON.parse(JSON.stringify(x));
+const STORAGE_KEY="criciq-match-v2";let state=null,history=[];
+const E=window.CriciqEngine;
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function show(which){$("setup").classList.toggle("hidden",which!=="setup");$("match").classList.toggle("hidden",which!=="match");$("summary").classList.toggle("hidden",which!=="summary");}
+function save(){if(state)localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
+function innings(){return E.current(state);}
+function snap(){history.push(clone(state));if(history.length>100)history.shift();}
 function start(){
  const a=$("playersA").value.split(",").map(x=>x.trim()).filter(Boolean),b=$("playersB").value.split(",").map(x=>x.trim()).filter(Boolean);
- if(a.length<2||b.length<2||$("teamA").value.trim()===""||$("teamB").value.trim()===""||$("teamA").value.trim()===$("teamB").value.trim()){alert("Enter two different team names and at least two players per team.");return;}
- const oversLimit=Math.max(1,Math.min(50,Number($("oversLimit").value)||20));
- state={name:$("matchName").value.trim()||"Cricket Match",teams:[$("teamA").value.trim(),$("teamB").value.trim()],players:[a,b],oversLimit,inningsCount:Number($("inningsCount").value),innings:[makeInnings(0,1,a)],current:0,complete:false,created:new Date().toISOString()};
- history=[];state.striker=a[0];state.nonStriker=a[1];state.bowler=b[0];save();show("match");render();
+ try{state=E.createMatch({name:$("matchName").value,teams:[$("teamA").value,$("teamB").value],players:[a,b],oversLimit:$("oversLimit").value,inningsCount:Number($("inningsCount").value)});}
+ catch(e){alert(e.message);return;}
+ history=[];save();show("match");render();
 }
-function show(which){$("setup").classList.toggle("hidden",which!=="setup");$("match").classList.toggle("hidden",which!=="match");$("summary").classList.toggle("hidden",which!=="summary");}
-function snapshot(){history.push(clone(state));if(history.length>80)history.shift();}
-function getPlayer(i,n){return i.players.find(p=>p.name===n);}
-function chooseNextBatter(i){return i.players.find(p=>!p.out&&p.balls===0&&p.runs===0&&p.name!==state.nonStriker&&p.name!==state.striker);}
-function record(kind,value){
- if(!state||state.complete)return;const i=active();if(i.completed)return;
- if(!state.striker||!state.nonStriker||!state.bowler||state.striker===state.nonStriker){alert("Choose a different striker and non-striker, and select a bowler.");return;}
- snapshot();let bat=getPlayer(i,state.striker),bowl=getPlayer(state.innings[1-state.current]||{players:[]},state.bowler);
- // Bowling figures belong to the bowling team's innings player list, stored separately for this innings.
- if(!i.bowlers)i.bowlers=state.players[i.bowling].map(player);
- let bp=i.bowlers.find(p=>p.name===state.bowler);if(!bp){bp=player(state.bowler);i.bowlers.push(bp);}
- let total=0,legal=true,batRuns=0,extra=0,label="";
- if(kind==="run"){batRuns=value;total=value;bat.runs+=value;bat.balls++;if(value===4)bat.fours++;if(value===6)bat.sixes++;bp.runsConceded+=value;label=String(value);}
- if(kind==="wide"){total=1;extra=1;legal=false;bp.wides++;bp.runsConceded++;label="Wd";}
- if(kind==="noBall"){total=1;extra=1;legal=false;bp.noBalls++;bp.runsConceded++;bat.balls++;label="Nb";}
- if(kind==="bye"||kind==="legBye"){total=1;extra=1;bat.balls++;label=kind==="bye"?"B":"Lb";}
- i.total+=total;if(legal){i.legal++;bp.ballsBowled++;}
- if(kind==="wicket"){i.wickets++;bat.out=true;bat.dismissal="out";bat.balls++;bp.wickets++;bp.ballsBowled++;i.legal++;label="W";}
- else if(kind==="run"||kind==="bye"||kind==="legBye"){if((total%2)===1)[state.striker,state.nonStriker]=[state.nonStriker,state.striker];}
- else if(kind==="wide"||kind==="noBall"){/* extra run */if(total%2)[state.striker,state.nonStriker]=[state.nonStriker,state.striker];}
- i.balls.push({label,total,kind,over:Math.floor((i.legal-1)/6)+1});
- if(i.legal>0&&i.legal%6===0){[state.striker,state.nonStriker]=[state.nonStriker,state.striker];state.bowler=state.bowler;}
- if(i.wickets>=i.players.length-1||i.legal>=state.oversLimit*6)i.completed=true;
- if(state.inningsCount===2&&state.current===1&&i.total>state.innings[0].total)i.completed=true;
- if(kind==="wicket"&&!i.completed){let next=i.players.find(p=>!p.out&&p.name!==state.striker&&p.name!==state.nonStriker&&p.balls===0&&p.runs===0);if(next)state.striker=next.name;}
- if(i.completed&&state.current===0&&state.inningsCount===2){/* innings break is explicit */} 
- save();render();
+function setSelection(field,value){try{state=E.setCrease(state,{[field]:value});save();render();}catch(e){alert(e.message);render();}}
+function fill(id,items,selected){$(id).innerHTML=items.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join("");}
+function recordRuns(value){
+ if(!state||state.complete)return;const i=innings();if(i.completed)return;
+ const mode=$("deliveryType").value, input={striker:state.striker,nonStriker:state.nonStriker,bowler:state.bowler,extrasType:mode};
+ if(mode==="wide"||mode==="bye"||mode==="leg-bye")input.completedRuns=value;else input.batterRuns=value;
+ try{snap();state=E.recordDelivery(state,input);save();render();}catch(e){history.pop();alert(e.message);}
+}
+function recordWicket(){
+ if(!state||state.complete||innings().completed)return;
+ try{snap();state=E.recordDelivery(state,{striker:state.striker,nonStriker:state.nonStriker,bowler:state.bowler,extrasType:$("deliveryType").value,wicket:{type:$("dismissalType").value,playerOut:$("dismissedPlayer").value}});save();render();}
+ catch(e){history.pop();alert(e.message);}
+}
+function renderTable(i){
+ const bat=i.batters.filter(p=>p.balls||p.runs||p.out);
+ const extras=i.extras;
+ return '<div class="tablewrap"><table><thead><tr><th>Batter</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead><tbody>'+
+ bat.map(p=>'<tr><td>'+esc(p.name)+' <span class="muted">'+(p.out?esc(p.dismissal):"not out")+'</span></td><td class="num"><b>'+p.runs+'</b></td><td class="num">'+p.balls+'</td><td class="num">'+p.fours+'</td><td class="num">'+p.sixes+'</td><td class="num">'+(p.balls?(p.runs/p.balls*100).toFixed(1):"—")+'</td></tr>').join("")+
+ '</tbody></table><div class="statline"><span>Extras (Wd '+extras.wides+', Nb '+extras.noBalls+', B '+extras.byes+', Lb '+extras.legByes+')</span><strong>'+extras.total+'</strong></div><div class="statline"><b>Total</b><b>'+i.total+'/'+i.wickets+' ('+E.legalOvers(i)+')</b></div></div>';
 }
 function render(){
- if(!state)return;const i=active(),first=state.innings[0],target=state.current===1?first.total+1:null;
- $("matchTag").textContent=state.complete?"MATCH COMPLETE":"LIVE MATCH";$("matchTitle").textContent=state.name;$("inningsLabel").textContent="Innings "+(state.current+1)+" · "+state.teams[i.batting]+" batting";$("battingTeam").textContent=state.teams[i.batting];$("score").textContent=i.total+"/"+i.wickets;$("overs").textContent=overs(i)+" overs";$("runRate").textContent="RR "+rate(i);$("target").textContent=target?"Target "+target:"Overs "+state.oversLimit;$("need").textContent=target?"Need "+Math.max(0,target-i.total)+" off "+Math.max(0,state.oversLimit*6-i.legal)+" balls":"";
- $("status").textContent=i.completed?"INNINGS COMPLETE":"IN PROGRESS";$("lastBall").textContent=i.balls.length?"Last: "+i.balls[i.balls.length-1].label:"Ready for first ball";
- fillSelect("striker",names(i),state.striker);fillSelect("nonStriker",names(i),state.nonStriker);fillSelect("bowler",state.players[i.bowling],state.bowler);
- const batters=[state.striker,state.nonStriker].map(n=>getPlayer(i,n)).filter(Boolean);
- $("batters").innerHTML=batters.map(p=>'<div class="player"><div><strong>'+esc(p.name)+(p.name===state.striker?' *':'')+'</strong><small>'+p.balls+' balls · '+p.fours+' fours · '+p.sixes+' sixes</small></div><strong>'+p.runs+' <small class="muted">('+ (p.balls?((p.runs/p.balls)*100).toFixed(1):"0.0")+'%)</small></strong></div>').join("");
- const bp=(i.bowlers||[]).find(p=>p.name===state.bowler);$("bowlerStats").innerHTML=bp?'<div class="player"><div><strong>'+esc(bp.name)+'</strong><small>'+Math.floor(bp.ballsBowled/6)+'.'+bp.ballsBowled%6+' overs · '+bp.wides+' wd · '+bp.noBalls+' nb</small></div><strong>'+bp.wickets+'/'+bp.runsConceded+'</strong></div>':'<span class="muted">No deliveries yet</span>';
- $("recentBalls").innerHTML=i.balls.length?i.balls.slice(-12).map(b=>'<span class="ball '+(b.label==="4"||b.label==="6"?"boundary":b.label==="W"?"out":"")+'">'+b.label+'</span>').join(""):'<span class="muted">No balls yet</span>';$("overLabel").textContent="Over "+(Math.floor(i.legal/6)+1);
- $("snapshot").innerHTML='<div class="statline"><span>Run rate</span><strong>'+rate(i)+'</strong></div><div class="statline"><span>Boundaries</span><strong>'+i.players.reduce((s,p)=>s+p.fours+p.sixes,0)+'</strong></div><div class="statline"><span>Extras</span><strong>'+Math.max(0,i.total-i.players.reduce((s,p)=>s+p.runs,0))+'</strong></div><div class="statline"><span>Wickets remaining</span><strong>'+Math.max(0,i.players.length-1-i.wickets)+'</strong></div>';
- $("battingInningsName").textContent=state.teams[i.batting];$("battingTable").innerHTML='<table><thead><tr><th>Batter</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead><tbody>'+i.players.filter(p=>p.balls||p.runs||p.out||p.name===state.striker||p.name===state.nonStriker).map(p=>'<tr><td>'+esc(p.name)+' <span class="muted">'+(p.dismissal==="out"?"out":"not out")+'</span></td><td class="num"><b>'+p.runs+'</b></td><td class="num">'+p.balls+'</td><td class="num">'+p.fours+'</td><td class="num">'+p.sixes+'</td><td class="num">'+(p.balls?(p.runs/p.balls*100).toFixed(1):"—")+'</td></tr>').join("")+'</tbody></table>';
- $("bowlingTable").innerHTML='<table><thead><tr><th>Bowler</th><th class="num">O</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th></tr></thead><tbody>'+ (i.bowlers||[]).filter(p=>p.ballsBowled||p.wickets).map(p=>'<tr><td>'+esc(p.name)+'</td><td class="num">'+Math.floor(p.ballsBowled/6)+'.'+p.ballsBowled%6+'</td><td class="num">'+p.runsConceded+'</td><td class="num">'+p.wickets+'</td><td class="num">'+(p.ballsBowled?(p.runsConceded/(p.ballsBowled/6)).toFixed(2):"—")+'</td></tr>').join("")+'</tbody></table>';
- $("undoBtn").disabled=history.length===0;$("finishBtn").textContent=i.completed&&state.current===0&&state.inningsCount===2?"Start second innings":"Match summary";
+ if(!state)return;const i=innings(),first=state.innings[0],target=state.currentInnings===1?first.total+1:null;
+ $("matchTag").textContent=state.complete?"MATCH COMPLETE":"LIVE MATCH";$("matchTitle").textContent=state.name;
+ $("inningsLabel").textContent="Innings "+(state.currentInnings+1)+" · "+state.teams[i.batting]+" batting";
+ $("battingTeam").textContent=state.teams[i.batting];$("score").textContent=i.total+"/"+i.wickets;$("overs").textContent=E.legalOvers(i)+" overs";
+ $("runRate").textContent="RR "+E.runRate(i).toFixed(2);$("target").textContent=target?"Target "+target:"Overs "+state.oversLimit;
+ $("need").textContent=target?"Need "+Math.max(0,target-i.total)+" off "+Math.max(0,state.oversLimit*6-i.legalBalls)+" balls":"";
+ $("status").textContent=i.completed?"INNINGS COMPLETE":"IN PROGRESS";
+ const last=i.deliveries[i.deliveries.length-1];$("lastBall").textContent=last?"Last: "+(last.wicket?"W":last.extrasType==="wide"?"Wd":last.extrasType==="no-ball"?"Nb":last.extrasType==="bye"?"B":last.extrasType==="leg-bye"?"Lb":last.batterRuns):"Ready for first ball";
+ const available=i.batters.filter(p=>!p.out).map(p=>p.name);
+ fill("striker",available,state.striker);fill("nonStriker",available,state.nonStriker);
+ fill("bowler",state.players[i.bowling],state.bowler);
+ const striker=i.batters.find(p=>p.name===state.striker),non=i.batters.find(p=>p.name===state.nonStriker);
+ $("batters").innerHTML=[striker,non].filter(Boolean).map(p=>'<div class="player"><div><strong>'+esc(p.name)+(p.name===state.striker?' *':'')+'</strong><small>'+p.balls+' balls · '+p.fours+' fours · '+p.sixes+' sixes</small></div><strong>'+p.runs+' <small class="muted">('+(p.balls?(p.runs/p.balls*100).toFixed(1):"0.0")+' SR)</small></strong></div>').join("")||'<span class="muted">Select the incoming batter.</span>';
+ const bp=i.bowlers.find(p=>p.name===state.bowler);
+ $("bowlerStats").innerHTML=bp?'<div class="player"><div><strong>'+esc(bp.name)+'</strong><small>'+Math.floor(bp.ballsBowled/6)+'.'+bp.ballsBowled%6+' overs · '+bp.wides+' wides · '+bp.noBalls+' no-balls</small></div><strong>'+bp.wickets+'/'+bp.runsConceded+'</strong></div>':'<span class="muted">No deliveries yet</span>';
+ const recent=i.deliveries.slice(-12);
+ $("recentBalls").innerHTML=recent.length?recent.map(d=>{let label=d.wicket?"W":d.extrasType==="wide"?"Wd"+(d.completedRuns||""):d.extrasType==="no-ball"?"Nb"+(d.batterRuns||""):d.extrasType==="bye"?"B"+d.completedRuns:d.extrasType==="leg-bye"?"Lb"+d.completedRuns:String(d.batterRuns);return '<span class="ball '+(d.batterRuns===4||d.batterRuns===6?"boundary":d.wicket?"out":"")+'">'+label+'</span>';}).join(""):'<span class="muted">No balls yet</span>';
+ $("overLabel").textContent="Over "+(Math.floor(i.legalBalls/6)+1);
+ $("snapshot").innerHTML='<div class="statline"><span>Run rate</span><strong>'+E.runRate(i).toFixed(2)+'</strong></div><div class="statline"><span>Boundaries</span><strong>'+i.batters.reduce((s,p)=>s+p.fours+p.sixes,0)+'</strong></div><div class="statline"><span>Extras</span><strong>'+i.extras.total+'</strong></div><div class="statline"><span>Wickets remaining</span><strong>'+Math.max(0,i.batters.length-1-i.wickets)+'</strong></div><div class="statline"><span>Current partnership</span><strong>'+i.currentPartnership.runs+' runs / '+i.currentPartnership.balls+' balls</strong></div>';
+ $("battingInningsName").textContent=state.teams[i.batting];$("battingTable").innerHTML=renderTable(i);
+ $("bowlingTable").innerHTML='<table><thead><tr><th>Bowler</th><th class="num">O</th><th class="num">R</th><th class="num">W</th><th class="num">Wd</th><th class="num">Nb</th><th class="num">Econ</th></tr></thead><tbody>'+
+ i.bowlers.filter(p=>p.ballsBowled||p.wickets||p.wides||p.noBalls).map(p=>'<tr><td>'+esc(p.name)+'</td><td class="num">'+Math.floor(p.ballsBowled/6)+'.'+p.ballsBowled%6+'</td><td class="num">'+p.runsConceded+'</td><td class="num">'+p.wickets+'</td><td class="num">'+p.wides+'</td><td class="num">'+p.noBalls+'</td><td class="num">'+(p.ballsBowled?(p.runsConceded/(p.ballsBowled/6)).toFixed(2):"—")+'</td></tr>').join("")+'</tbody></table>';
+ fill("dismissedPlayer",available,state.striker||state.nonStriker||available[0]);
+ $("undoBtn").disabled=!history.length;
+ $("finishBtn").textContent=i.completed?(state.currentInnings===0&&state.inningsCount===2?"Start second innings":"Match summary"):"Match summary";
+ $("finishBtn").disabled=!i.completed;
+ document.querySelectorAll("[data-run]").forEach(b=>b.disabled=i.completed||state.complete||!state.striker||!state.nonStriker);
 }
-function nextInnings(){
- if(state.current!==0||state.inningsCount!==2){finishMatch();return;}
- const first=state.innings[0];state.innings.push(makeInnings(1,0,state.players[1]));state.current=1;state.striker=state.players[1][0];state.nonStriker=state.players[1][1];state.bowler=state.players[0][0];history=[];save();render();
+function finish(){
+ try{
+  if(state.currentInnings===0&&state.inningsCount===2){state=E.advanceInnings(state);history=[];save();render();return;}
+  state=E.finishMatch(state);save();renderSummary();
+ }catch(e){alert(e.message);}
 }
-function finishMatch(){
- const a=state.innings[0],b=state.innings[1];state.complete=true;save();const winner=(!b)?"Innings complete":a.total===b.total?"Match tied":a.total>b.total?state.teams[0]+" won by "+(a.total-b.total)+" runs":state.teams[1]+" won by "+Math.max(0,(b.players.length-1-b.wickets))+" wickets";
- $("resultHeadline").textContent=winner;$("resultText").textContent=state.name+" · "+state.teams[0]+" vs "+state.teams[1];$("resultDetail").textContent=state.teams[0]+" "+a.total+"/"+a.wickets+" ("+overs(a)+")"+(b?" · "+state.teams[1]+" "+b.total+"/"+b.wickets+" ("+overs(b)+")":"");
- const all=state.innings.flatMap(x=>x.players.map(p=>({...p,team:state.teams[x.batting]})));const topBat=[...all].sort((x,y)=>y.runs-x.runs).slice(0,4);$("battingHighlights").innerHTML=topBat.map(p=>'<div class="statline"><span>'+esc(p.name)+' <small class="muted">· '+p.team+'</small></span><strong>'+p.runs+' ('+p.balls+') </strong></div>').join("");
- const bowl=state.innings.flatMap(x=>(x.bowlers||[]).map(p=>({...p,team:state.teams[x.bowling]}))).sort((x,y)=>y.wickets-x.wickets||x.runsConceded-y.runsConceded).slice(0,4);$("bowlingHighlights").innerHTML=bowl.map(p=>'<div class="statline"><span>'+esc(p.name)+' <small class="muted">· '+p.team+'</small></span><strong>'+p.wickets+'/'+p.runsConceded+'</strong></div>').join("");
- $("inningsReports").innerHTML=state.innings.map(x=>'<div style="margin:12px 0"><strong>'+state.teams[x.batting]+'</strong> — '+x.total+'/'+x.wickets+' ('+overs(x)+' overs)</div>').join("");show("summary");
+function renderSummary(){
+ const a=state.innings[0],b=state.innings[1];$("resultHeadline").textContent=state.result;
+ $("resultText").textContent=state.name+" · "+state.teams.join(" vs ");
+ $("resultDetail").textContent=state.innings.map(x=>state.teams[x.batting]+" "+x.total+"/"+x.wickets+" ("+E.legalOvers(x)+")").join(" · ");
+ const all=state.innings.flatMap(x=>x.batters.map(p=>({...p,team:state.teams[x.batting]})));
+ $("battingHighlights").innerHTML=[...all].sort((x,y)=>y.runs-x.runs).slice(0,5).map(p=>'<div class="statline"><span>'+esc(p.name)+' <small class="muted">· '+esc(p.team)+'</small></span><strong>'+p.runs+' ('+p.balls+')</strong></div>').join("")||'<span class="muted">No batting figures.</span>';
+ const bowls=state.innings.flatMap(x=>x.bowlers.map(p=>({...p,team:state.teams[x.bowling]})));
+ $("bowlingHighlights").innerHTML=[...bowls].sort((x,y)=>y.wickets-x.wickets||x.runsConceded-y.runsConceded).slice(0,5).map(p=>'<div class="statline"><span>'+esc(p.name)+' <small class="muted">· '+esc(p.team)+'</small></span><strong>'+p.wickets+'/'+p.runsConceded+'</strong></div>').join("")||'<span class="muted">No bowling figures.</span>';
+ $("inningsReports").innerHTML=state.innings.map(x=>'<div style="margin:18px 0"><h3>'+esc(state.teams[x.batting])+' — '+x.total+'/'+x.wickets+' ('+E.legalOvers(x)+' overs)</h3>'+renderTable(x)+'</div>').join("");
+ show("summary");
 }
-document.addEventListener("click",e=>{const run=e.target.closest("[data-run]"),extra=e.target.closest("[data-extra]"),act=e.target.closest("[data-action]");if(run)record("run",Number(run.dataset.run));if(extra)record(extra.dataset.extra);if(act){if(act.dataset.action==="wicket")record("wicket");if(act.dataset.action==="over"){if(active().legal%6!==0){alert("An over can only be ended after six legal balls.");return;}alert("The strike has already rotated automatically at the end of the over.");}}});
-$("startBtn").onclick=start;$("resetBtn").onclick=()=>{if(confirm("Start a new match? The current match remains saved only if you export it first.")){state=null;history=[];localStorage.removeItem(key);show("setup");}};
+document.addEventListener("click",e=>{
+ const run=e.target.closest("[data-run]"),act=e.target.closest("[data-action]");
+ if(run)recordRuns(Number(run.dataset.run));
+ if(act&&act.dataset.action==="wicket")recordWicket();
+});
+$("startBtn").onclick=start;
+$("resetBtn").onclick=()=>{if(confirm("Start a new match? Export the current match first if you need to keep it.")){state=null;history=[];localStorage.removeItem(STORAGE_KEY);show("setup");}};
 $("undoBtn").onclick=()=>{if(history.length){state=history.pop();save();render();}};
-$("finishBtn").onclick=()=>{if(active().completed&&state.current===0&&state.inningsCount===2)nextInnings();else finishMatch();};
-$("backBtn").onclick=()=>{state.complete=false;save();show("match");render();};
+$("finishBtn").onclick=finish;
+$("backBtn").onclick=()=>{show("match");render();};
 $("exportBtn").onclick=()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="criciq-match.json";a.click();URL.revokeObjectURL(url);};
-$("striker").onchange=e=>{state.striker=e.target.value;save();render();};$("nonStriker").onchange=e=>{state.nonStriker=e.target.value;save();render();};$("bowler").onchange=e=>{state.bowler=e.target.value;save();render();};
-(function restore(){try{const saved=localStorage.getItem(key);if(saved){state=JSON.parse(saved);if(state&&!state.complete&&state.innings?.length){show("match");render();}}}catch(e){console.warn("Could not restore match",e);}})();
+$("striker").onchange=e=>setSelection("striker",e.target.value);
+$("nonStriker").onchange=e=>setSelection("nonStriker",e.target.value);
+$("bowler").onchange=e=>setSelection("bowler",e.target.value);
+(function restore(){try{const saved=localStorage.getItem(STORAGE_KEY);if(saved){state=JSON.parse(saved);if(state&&!state.complete&&state.innings?.length){show("match");render();}}}catch(e){console.error("Match restore failed",e);}})();
 </script></body></html>

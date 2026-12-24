@@ -30,7 +30,7 @@
   <div class="panel span7"><div class="sectionhead"><h2>Scoring controls</h2><span class="pill">BALL BY BALL</span></div><div class="field"><label>Striker</label><select id="striker"></select></div><div class="field"><label>Non-striker</label><select id="nonStriker"></select></div><div class="field"><label>Bowler</label><select id="bowler"></select></div>
    <div class="field"><label>Delivery type</label><select id="deliveryType"><option value="none">Legal delivery</option><option value="no-ball">No-ball (1 extra + batter runs)</option><option value="wide">Wide (1 extra + runs completed)</option><option value="bye">Bye</option><option value="leg-bye">Leg-bye</option></select></div>
    <div class="row"><div class="field"><label>Dismissal type (when recording a wicket)</label><select id="dismissalType"><option value="bowled">Bowled</option><option value="caught">Caught</option><option value="lbw">LBW</option><option value="stumped">Stumped</option><option value="run-out">Run out</option><option value="hit-wicket">Hit wicket</option><option value="obstructing-field">Obstructing the field</option></select></div><div class="field"><label>Player dismissed</label><select id="dismissedPlayer"></select></div></div>
-   <div class="actions"><button data-run="0" class="secondary">0</button><button data-run="1">1</button><button data-run="2">2</button><button data-run="3">3</button><button data-run="4">4</button><button data-run="6">6</button><button data-action="wicket" class="wicket">Wicket</button><button data-action="over" class="secondary">End over</button></div>
+   <div class="actions"><button data-run="0" class="secondary">0</button><button data-run="1">1</button><button data-run="2">2</button><button data-run="3">3</button><button data-run="4">4</button><button data-run="6">6</button><button data-action="wicket" class="wicket">Wicket</button></div>
    <p class="muted" style="font-size:12px;margin:12px 0 0">Choose a delivery type first, then tap the run value. On a wide/bye/leg-bye, the value represents completed runs; on a no-ball it represents batter runs. Select dismissal details before recording a wicket.</p>
   </div>
   <div class="panel span5"><h2>Current batters</h2><div id="batters"></div><h2 style="margin-top:20px">Current bowler</h2><div id="bowlerStats"></div></div>
@@ -63,7 +63,7 @@ function start(){
  history=[];save();show("match");render();
 }
 function setSelection(field,value){try{state=E.setCrease(state,{[field]:value});save();render();}catch(e){alert(e.message);render();}}
-function fill(id,items,selected){$(id).innerHTML=items.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join("");}
+function fill(id,items,selected){const placeholder=selected?"":'<option value="">Select player…</option>';$(id).innerHTML=placeholder+items.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join("");}
 function recordRuns(value){
  if(!state||state.complete)return;const i=innings();if(i.completed)return;
  const mode=$("deliveryType").value, input={striker:state.striker,nonStriker:state.nonStriker,bowler:state.bowler,extrasType:mode};

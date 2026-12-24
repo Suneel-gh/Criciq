@@ -79,7 +79,7 @@ function record(kind,value){
  let total=0,legal=true,batRuns=0,extra=0,label="";
  if(kind==="run"){batRuns=value;total=value;bat.runs+=value;bat.balls++;if(value===4)bat.fours++;if(value===6)bat.sixes++;bp.runsConceded+=value;label=String(value);}
  if(kind==="wide"){total=1;extra=1;legal=false;bp.wides++;bp.runsConceded++;label="Wd";}
- if(kind==="noBall"){total=1;extra=1;legal=false;bp.noBalls++;bp.runsConceded++;label="Nb";}
+ if(kind==="noBall"){total=1;extra=1;legal=false;bp.noBalls++;bp.runsConceded++;bat.balls++;label="Nb";}
  if(kind==="bye"||kind==="legBye"){total=1;extra=1;bat.balls++;label=kind==="bye"?"B":"Lb";}
  i.total+=total;if(legal){i.legal++;bp.ballsBowled++;}
  if(kind==="wicket"){i.wickets++;bat.out=true;bat.dismissal="out";bat.balls++;bp.wickets++;bp.ballsBowled++;i.legal++;label="W";}
@@ -118,7 +118,7 @@ function finishMatch(){
  const bowl=state.innings.flatMap(x=>(x.bowlers||[]).map(p=>({...p,team:state.teams[x.bowling]}))).sort((x,y)=>y.wickets-x.wickets||x.runsConceded-y.runsConceded).slice(0,4);$("bowlingHighlights").innerHTML=bowl.map(p=>'<div class="statline"><span>'+esc(p.name)+' <small class="muted">· '+p.team+'</small></span><strong>'+p.wickets+'/'+p.runsConceded+'</strong></div>').join("");
  $("inningsReports").innerHTML=state.innings.map(x=>'<div style="margin:12px 0"><strong>'+state.teams[x.batting]+'</strong> — '+x.total+'/'+x.wickets+' ('+overs(x)+' overs)</div>').join("");show("summary");
 }
-document.addEventListener("click",e=>{const run=e.target.closest("[data-run]"),extra=e.target.closest("[data-extra]"),act=e.target.closest("[data-action]");if(run)record("run",Number(run.dataset.run));if(extra)record(extra.dataset.extra);if(act){if(act.dataset.action==="wicket")record("wicket");if(act.dataset.action==="over"){if(active().legal%6!==0){alert("An over can only be ended after six legal balls.");return;}[state.striker,state.nonStriker]=[state.nonStriker,state.striker];save();render();}}});
+document.addEventListener("click",e=>{const run=e.target.closest("[data-run]"),extra=e.target.closest("[data-extra]"),act=e.target.closest("[data-action]");if(run)record("run",Number(run.dataset.run));if(extra)record(extra.dataset.extra);if(act){if(act.dataset.action==="wicket")record("wicket");if(act.dataset.action==="over"){if(active().legal%6!==0){alert("An over can only be ended after six legal balls.");return;}alert("The strike has already rotated automatically at the end of the over.");}}});
 $("startBtn").onclick=start;$("resetBtn").onclick=()=>{if(confirm("Start a new match? The current match remains saved only if you export it first.")){state=null;history=[];localStorage.removeItem(key);show("setup");}};
 $("undoBtn").onclick=()=>{if(history.length){state=history.pop();save();render();}};
 $("finishBtn").onclick=()=>{if(active().completed&&state.current===0&&state.inningsCount===2)nextInnings();else finishMatch();};

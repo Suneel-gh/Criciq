@@ -79,19 +79,36 @@ function renderTransition(i){
  const ready=(!needS||transitionChoice.striker)&&(!needN||transitionChoice.nonStriker)&&(!needBowler||transitionChoice.bowler);
  html+='<button id="confirmTransition" '+(!ready?'disabled':'')+'>Continue scoring →</button></div>';
  panel.innerHTML=html;$("creaseSummary").textContent="Choose only the players required to continue.";
- const updateContinue=()=>{const button=$("confirmTransition");if(button)button.disabled=(!needS||!transitionChoice.striker)||(!needN||!transitionChoice.nonStriker)||(!needBowler||!transitionChoice.bowler);};
- const bind=(id,key)=>{const el=$(id);if(el)el.addEventListener("change",e=>{transitionChoice[key]=e.target.value;updateContinue();});};
+ let committing=false;
+ const readyNow=()=>((!needS||!!transitionChoice.striker)&&(!needN||!!transitionChoice.nonStriker)&&(!needBowler||!!transitionChoice.bowler)&&(!needS||!needN||transitionChoice.striker!==transitionChoice.nonStriker));
+ const updateContinue=()=>{const button=$("confirmTransition");if(button)button.disabled=!readyNow();};
+ const commit=()=>{
+  if(committing||!readyNow())return;
+  committing=true;
+  try{
+   const changes={};
+   if(needS)changes.striker=transitionChoice.striker;
+   if(needN)changes.nonStriker=transitionChoice.nonStriker;
+   if(needBowler)changes.bowler=transitionChoice.bowler;
+   state=E.setCrease(state,changes);
+   transitionChoice={striker:"",nonStriker:"",bowler:""};
+   save();render();
+  }catch(e){
+   committing=false;
+   const error=document.createElement("p");error.className="impact";error.textContent=e.message;
+   const modal=panel.querySelector(".modal");if(modal)modal.appendChild(error);
+   updateContinue();
+  }
+ };
+ const bind=(id,key)=>{const el=$(id);if(el)el.addEventListener("change",e=>{
+  transitionChoice[key]=e.target.value;
+  if(key==="striker"&&needN&&transitionChoice.nonStriker===transitionChoice.striker)transitionChoice.nonStriker="";
+  updateContinue();
+  if(readyNow())commit();
+ });};
  bind("pickStriker","striker");bind("pickNonStriker","nonStriker");bind("pickBowler","bowler");
  const confirmButton=$("confirmTransition");
- if(confirmButton)confirmButton.addEventListener("click",()=>{try{
-  const changes={};
-  if(needS)changes.striker=transitionChoice.striker;
-  if(needN)changes.nonStriker=transitionChoice.nonStriker;
-  if(needBowler)changes.bowler=transitionChoice.bowler;
-  state=E.setCrease(state,changes);
-  transitionChoice={striker:"",nonStriker:"",bowler:""};
-  save();render();
- }catch(e){alert(e.message);updateContinue();}});
+ if(confirmButton)confirmButton.addEventListener("click",commit);
 }
 function fill(id,items,selected){const placeholder=selected?"":'<option value="">Select player…</option>';$(id).innerHTML=placeholder+items.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join("");}
 function recordRuns(value){

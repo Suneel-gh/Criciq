@@ -1,4 +1,4 @@
-const CACHE_NAME = "criciq-shell-v2";
+const CACHE_NAME = "criciq-shell-v3";
 const APP_SHELL = ["./", "./index.html", "./manifest.json", "./cricket-engine.js", "./icons/icon-192.svg", "./icons/icon-512.svg"];
 
 self.addEventListener("install", event => {

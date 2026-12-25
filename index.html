@@ -63,7 +63,7 @@ button{background:var(--lime);color:#241307}
 </section>
 <section id="match" class="hidden">
  <div class="hero"><div><div class="tag" id="matchTag">LIVE MATCH</div><h1 id="matchTitle">Match Centre</h1><p id="inningsLabel" class="muted"></p></div><div class="row" style="flex:0"><button class="secondary" id="undoBtn">↶ Undo</button><button class="ghost" id="finishBtn">Match summary</button></div></div>
- <nav class="match-nav" aria-label="Match sections"><button id="navCurrent" class="active">Current match</button><button id="navStats" class="secondary">Stats</button><button id="navGraphs" class="secondary">Graphs</button></nav>
+ <nav class="match-nav" aria-label="Match sections"><button id="navCurrent" class="active">Current match</button><button id="navStats" class="secondary">Stats</button><button id="navGraphs" class="secondary">Graphs</button><button id="navSeries" class="secondary">Series</button></nav>
  <div id="liveView"><div class="grid">
   <div class="span12"><div class="scorehero"><div><div id="battingTeam" style="font-weight:850;font-size:17px">Strikers</div><div class="big" id="score">0/0</div><div class="overs" id="overs">0.0 overs</div><div class="scoremeta"><span id="runRate">RR 0.00</span><span id="target">Target —</span><span id="need">Need —</span></div><div class="live-figures" id="liveFigures" aria-live="polite">Batting: — · Bowling: —</div></div><div class="right"><small>INNINGS STATUS</small><strong id="status">IN PROGRESS</strong><small id="lastBall">Ready for first ball</small></div></div></div>
   <div class="panel span12"><div class="sectionhead"><h2>Recent deliveries</h2><span class="muted" id="overLabel">Through 0 overs</span></div><div id="recentBalls" class="over-feed"><span class="muted">No balls yet</span></div></div>
@@ -76,6 +76,7 @@ button{background:var(--lime);color:#241307}
  </div></div>
  <section id="analyticsPanel" class="hidden"><div class="grid"><div class="panel span12"><h2>Match insights</h2><div id="matchInsights"></div></div><div class="panel span6"><h2>Player leaderboard</h2><div id="playerLeaderboard"></div></div><div class="panel span6"><h2>Bowling leaderboard</h2><div id="bowlingLeaderboard"></div></div><div class="panel span12"><h2>Innings scorecards</h2><div id="allScorecards"></div></div><div class="panel span12"><h2>Series awards</h2><div id="seriesAwards"></div></div></div></section>
  <section id="graphsPanel" class="hidden"><div class="grid"><div class="panel span12"><h2>Runs by over</h2><div id="runsGraph"></div></div><div class="panel span12"><h2>Scoring progression</h2><div id="progressGraph"></div></div></div></section>
+ <section id="seriesPanel" class="hidden"><div class="grid"><div class="panel span12"><div class="sectionhead"><div><div class="tag">SERIES CENTRE</div><h2 id="seriesTitle">Series overview</h2></div><span class="pill" id="seriesMatchCount">0 matches</span></div><div id="seriesSummary"></div></div><div class="panel span6"><h2>Team standings</h2><div id="seriesTeamStandings"></div></div><div class="panel span6"><h2>Series records</h2><div id="seriesRecords"></div></div><div class="panel span6"><h2>Batting leaderboard</h2><div id="seriesBatting"></div></div><div class="panel span6"><h2>Bowling leaderboard</h2><div id="seriesBowling"></div></div><div class="panel span12"><h2>Match-by-match results</h2><div id="seriesMatchResults"></div></div></div></section>
 </section>
 <section id="summary" class="hidden">
  <div class="hero"><div><div class="tag">FULL TIME</div><h1>Match report.</h1><p id="resultText" class="muted"></p></div><button id="backBtn" class="secondary">Back to scorecard</button></div>
@@ -223,9 +224,11 @@ function navigateMatch(view){
  $("liveView").classList.toggle("hidden",view!=="current");
  $("analyticsPanel").classList.toggle("hidden",view!=="stats");
  $("graphsPanel").classList.toggle("hidden",view!=="graphs");
- [["navCurrent","current"],["navStats","stats"],["navGraphs","graphs"]].forEach(([id,key])=>{$(id).classList.toggle("active",view===key);$(id).classList.toggle("secondary",view!==key);});
+ $("seriesPanel").classList.toggle("hidden",view!=="series");
+ [["navCurrent","current"],["navStats","stats"],["navGraphs","graphs"],["navSeries","series"]].forEach(([id,key])=>{$(id).classList.toggle("active",view===key);$(id).classList.toggle("secondary",view!==key);});
  if(view==="stats")renderAnalytics();
  if(view==="graphs")renderGraphs();
+ if(view==="series")renderSeriesDashboard();
 }
 function render(){
  if(!state)return;const i=innings(),first=state.innings[0],target=state.currentInnings===1?first.total+1:null;
@@ -286,6 +289,63 @@ function renderAnalytics(){
  $("allScorecards").innerHTML=state.innings.map(x=>'<h3>'+esc(state.teams[x.batting])+' '+x.total+'/'+x.wickets+' ('+E.legalOvers(x)+')</h3>'+renderTable(x)).join("");
  const top=rows[0];$("seriesAwards").innerHTML='<div class="statline"><span>Man of the Match recommendation</span><strong>'+(top?esc(top.name):"Pending")+'</strong></div><p class="impact">Criciq performance index: batting runs + 20 per wicket + a modest strike-rate bonus. This is an analytics recommendation, not an official ICC formula or automatic award.</p>'+renderSeriesAward();
 }
+function readSeriesArchive(){
+ const key="criciq-series-v1";let archive=[];
+ try{archive=JSON.parse(localStorage.getItem(key)||"[]");if(!Array.isArray(archive))archive=[];}catch(e){archive=[];}
+ const current=state&&state.complete?state:null;
+ if(current&&!archive.some(m=>m.id===current.id))archive.push(clone(current));
+ return archive;
+}
+function renderSeriesDashboard(){
+ const archive=readSeriesArchive(),seriesName=(state.seriesName||"").trim();
+ const matches=seriesName?archive.filter(m=>(m.seriesName||"").trim().toLowerCase()===seriesName.toLowerCase()):[];
+ const live=state&&!state.complete&&(!seriesName||(state.seriesName||"").trim().toLowerCase()===seriesName.toLowerCase())?state:null;
+ const allMatches=matches.slice().sort((a,b)=>new Date(a.createdAt||0)-new Date(b.createdAt||0));
+ const teamMap={},players={};
+ const ensureTeam=name=>teamMap[name]||(teamMap[name]={team:name,played:0,wins:0,losses:0,ties:0,runsFor:0,runsAgainst:0,wickets:0,overs:0});
+ const ensurePlayer=(name,team)=>{const key=team+"|"+name;return players[key]||(players[key]={name,team,matches:new Set(),runs:0,balls:0,fours:0,sixes:0,outs:0,wickets:0,ballsBowled:0,conceded:0,maidens:0});};
+ let totalRuns=0,totalWickets=0,totalBoundaries=0,totalExtras=0,highestTeamScore=null,bestBat=null,bestBowl=null,bestPartnership=null;
+ allMatches.forEach(m=>{
+  m.teams.forEach(ensureTeam);
+  const scores={};
+  m.innings.forEach((inn,idx)=>{
+   const batting=m.teams[inn.batting],bowling=m.teams[inn.bowling],bt=ensureTeam(batting),bw=ensureTeam(bowling);
+   scores[batting]=(scores[batting]||[]);scores[batting].push(inn.total);
+   bt.runsFor+=inn.total;bt.wickets+=inn.wickets;bw.runsAgainst+=inn.total;totalRuns+=inn.total;totalWickets+=inn.wickets;totalExtras+=inn.extras?.total||0;
+   inn.batters.forEach(p=>{
+    const row=ensurePlayer(p.name,batting);row.matches.add(m.id);row.runs+=p.runs;row.balls+=p.balls;row.fours+=p.fours;row.sixes+=p.sixes;row.outs+=p.out?1:0;totalBoundaries+=(p.fours||0)+(p.sixes||0);
+    if(!bestBat||p.runs>bestBat.runs)bestBat={name:p.name,team:batting,runs:p.runs,balls:p.balls};
+   });
+   inn.bowlers.forEach(p=>{
+    const row=ensurePlayer(p.name,bowling);row.matches.add(m.id);row.wickets+=p.wickets;row.ballsBowled+=p.ballsBowled;row.conceded+=p.runsConceded;row.maidens+=p.maidens||0;
+    if(!bestBowl||p.wickets>bestBowl.wickets||(p.wickets===bestBowl.wickets&&p.runsConceded<bestBowl.conceded))bestBowl={name:p.name,team:bowling,wickets:p.wickets,conceded:p.runsConceded};
+   });
+   [...(inn.partnerships||[]),...(inn.currentPartnership?[inn.currentPartnership]:[])].forEach(p=>{if(!bestPartnership||p.runs>bestPartnership.runs)bestPartnership={runs:p.runs,balls:p.balls,team:batting};});
+  });
+  Object.entries(scores).forEach(([team,arr])=>{const row=ensureTeam(team);row.played++;});
+  if(m.inningsCount===2&&m.innings.length>1){
+   const a=m.innings[0],b=m.innings[1],ta=m.teams[a.batting],tb=m.teams[b.batting];
+   if(a.total===b.total){ensureTeam(ta).ties++;ensureTeam(tb).ties++;}
+   else{const winner=a.total>b.total?ta:tb,loser=winner===ta?tb:ta;ensureTeam(winner).wins++;ensureTeam(loser).losses++;}
+  }
+ });
+ const liveInnings=live?live.innings:[];
+ const liveScore=liveInnings.map(inn=>mScoreLine(live,inn)).join(" · ");
+ const teamRows=Object.values(teamMap).sort((a,b)=>b.wins-a.wins||((b.runsFor-b.runsAgainst)-(a.runsFor-a.runsAgainst)));
+ const battingRows=Object.values(players).filter(p=>p.balls||p.runs).sort((a,b)=>b.runs-a.runs||b.sixes-a.sixes);
+ const bowlingRows=Object.values(players).filter(p=>p.ballsBowled||p.wickets).sort((a,b)=>b.wickets-a.wickets||a.conceded-b.conceded);
+ const currentSeriesLabel=seriesName||"Unassigned series";
+ $("seriesTitle").textContent=currentSeriesLabel;
+ $("seriesMatchCount").textContent=matches.length+" completed"+(live?" · 1 live":"");
+ const winSummary=teamRows.map(t=>t.team+" "+t.wins+"W").join(" · ")||"Results pending";
+ $("seriesSummary").innerHTML='<div class="grid"><div class="panel span4"><div class="tag">MATCHES COMPLETED</div><div class="scorehero" style="margin-top:8px;padding:14px"><div class="big">'+matches.length+'</div></div></div><div class="panel span4"><div class="tag">SERIES LEADER</div><h2 style="margin-top:8px">'+(teamRows[0]?esc(teamRows[0].team):"Pending")+'</h2><p class="muted">'+winSummary+'</p></div><div class="panel span4"><div class="tag">TOTAL RUNS</div><h2 style="font-size:30px;margin-top:8px">'+totalRuns+'</h2><p class="muted">'+totalWickets+' wickets · '+totalExtras+' extras</p></div></div>'+(live?'<div class="notice" style="margin-top:12px"><b>Live match:</b> '+esc(live.name)+' — '+esc(liveScore||"In progress")+'</div>':"")+(matches.length===0?'<p class="notice" style="margin-top:12px">No completed matches have been archived for this series yet. Complete a match to populate the series statistics. Make sure each match uses the same series name.</p>':"");
+ $("seriesTeamStandings").innerHTML=teamRows.length?'<div class="tablewrap"><table><thead><tr><th>Team</th><th class="num">P</th><th class="num">W</th><th class="num">L</th><th class="num">T</th><th class="num">Run diff</th></tr></thead><tbody>'+teamRows.map(t=>'<tr><td>'+esc(t.team)+'</td><td class="num">'+t.played+'</td><td class="num">'+t.wins+'</td><td class="num">'+t.losses+'</td><td class="num">'+t.ties+'</td><td class="num">'+(t.runsFor-t.runsAgainst>0?"+":"")+(t.runsFor-t.runsAgainst)+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">Team standings will appear after the first completed match.</p>';
+ $("seriesRecords").innerHTML='<div class="statline"><span>Highest team innings</span><strong>'+(highestTeamScore?highestTeamScore.total:"—")+'</strong></div><div class="statline"><span>Most runs in an innings</span><strong>'+(bestBat?esc(bestBat.name)+" · "+bestBat.runs:"—")+'</strong></div><div class="statline"><span>Best bowling figures</span><strong>'+(bestBowl?esc(bestBowl.name)+" · "+bestBowl.wickets+"/"+bestBowl.conceded:"—")+'</strong></div><div class="statline"><span>Best partnership</span><strong>'+(bestPartnership?bestPartnership.runs+" ("+bestPartnership.balls+") · "+esc(bestPartnership.team):"—")+'</strong></div><div class="statline"><span>Boundaries</span><strong>'+totalBoundaries+'</strong></div>';
+ $("seriesBatting").innerHTML=battingRows.length?'<div class="tablewrap"><table><thead><tr><th>Player</th><th class="num">Mat</th><th class="num">Runs</th><th class="num">Avg</th><th class="num">SR</th><th class="num">4s</th><th class="num">6s</th></tr></thead><tbody>'+battingRows.slice(0,15).map(p=>'<tr><td>'+esc(p.name)+'<small class="muted"> · '+esc(p.team)+'</small></td><td class="num">'+p.matches.size+'</td><td class="num">'+p.runs+'</td><td class="num">'+(p.outs?(p.runs/p.outs).toFixed(2):"—")+'</td><td class="num">'+(p.balls?(p.runs/p.balls*100).toFixed(1):"—")+'</td><td class="num">'+p.fours+'</td><td class="num">'+p.sixes+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">Batting leaderboard will appear after matches are completed.</p>';
+ $("seriesBowling").innerHTML=bowlingRows.length?'<div class="tablewrap"><table><thead><tr><th>Player</th><th class="num">Mat</th><th class="num">W</th><th class="num">Runs</th><th class="num">Overs</th><th class="num">Econ</th></tr></thead><tbody>'+bowlingRows.slice(0,15).map(p=>'<tr><td>'+esc(p.name)+'<small class="muted"> · '+esc(p.team)+'</small></td><td class="num">'+p.matches.size+'</td><td class="num">'+p.wickets+'</td><td class="num">'+p.conceded+'</td><td class="num">'+Math.floor(p.ballsBowled/6)+"."+(p.ballsBowled%6)+'</td><td class="num">'+(p.ballsBowled?(p.conceded/(p.ballsBowled/6)).toFixed(2):"—")+'</td></tr>').join("")+'</tbody></table></div>':'<p class="muted">Bowling leaderboard will appear after matches are completed.</p>';
+ $("seriesMatchResults").innerHTML=matches.length?matches.map((m,i)=>'<div class="statline"><span><b>Match '+(i+1)+': '+esc(m.name||"Cricket match")+'</b><small class="muted" style="display:block">'+esc((m.teams||[]).join(" vs "))+' · '+new Date(m.createdAt||Date.now()).toLocaleDateString()+'</small><small class="muted" style="display:block">'+(m.innings||[]).map(inn=>esc(m.teams[inn.batting])+" "+inn.total+"/"+inn.wickets+" ("+E.legalOvers(inn)+")").join(" · ")+'</small></span><strong>'+esc(m.result||"Completed")+'</strong></div>').join(""):'<p class="muted">No previous match results yet.</p>';
+}
+function mScoreLine(match,inn){return match.teams[inn.batting]+" "+inn.total+"/"+inn.wickets+" ("+E.legalOvers(inn)+")";}
 function renderSeriesAward(){
  const key="criciq-series-v1";let archive=[];try{archive=JSON.parse(localStorage.getItem(key)||"[]");}catch(e){}
  const series=state.seriesName;
@@ -347,6 +407,7 @@ document.addEventListener("click",e=>{
 $("navCurrent").onclick=()=>navigateMatch("current");
 $("navStats").onclick=()=>navigateMatch("stats");
 $("navGraphs").onclick=()=>navigateMatch("graphs");
+$("navSeries").onclick=()=>navigateMatch("series");
 $("startBtn").onclick=start;
 $("resetBtn").onclick=chooseNextMatch;
 $("undoBtn").onclick=()=>{if(history.length){state=history.pop();save();render();}};

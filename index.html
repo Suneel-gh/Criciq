@@ -93,7 +93,7 @@ function show(which){$("setup").classList.toggle("hidden",which!=="setup");$("ma
 function save(){if(state)localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
 function innings(){return E.current(state);}
 function snap(){history.push(clone(state));if(history.length>100)history.shift();}
-let pendingMatchConfig=null;
+let pendingMatchConfig=null,setupDefaults={oversLimit:20,inningsCount:2};
 function start(){
  const a=$("playersA").value.split(",").map(x=>x.trim()).filter(Boolean),b=$("playersB").value.split(",").map(x=>x.trim()).filter(Boolean);
  const teams=[$("teamA").value.trim(),$("teamB").value.trim()];
@@ -110,7 +110,7 @@ function showTossPopup(){
  $("continueToOvers").onclick=()=>{pendingMatchConfig.tossWinner=Number($("setupTossWinner").value);pendingMatchConfig.tossDecision=$("setupTossDecision").value;$("setupTossModal").remove();showOversPopup();};
 }
 function showOversPopup(){
- const html='<div class="modal-backdrop" id="setupOversModal"><div class="modal"><div class="tag">MATCH SETUP · 2 OF 2</div><h2>Match format</h2><div class="field"><label>Overs per innings</label><input id="setupOversLimit" type="number" min="1" max="50" value="20"></div><div class="field"><label>Innings format</label><select id="setupInningsCount"><option value="2">2 innings · limited overs</option><option value="1">1 innings · practice</option></select></div><div class="row"><button class="secondary" id="backToToss">Back</button><button id="confirmMatchSetup">Start scoring →</button></div></div></div>';
+ const html='<div class="modal-backdrop" id="setupOversModal"><div class="modal"><div class="tag">MATCH SETUP · 2 OF 2</div><h2>Match format</h2><div class="field"><label>Overs per innings</label><input id="setupOversLimit" type="number" min="1" max="50" value="'+setupDefaults.oversLimit+'"></div><div class="field"><label>Innings format</label><select id="setupInningsCount"><option value="2" '+(setupDefaults.inningsCount===2?'selected':'')+'>2 innings · limited overs</option><option value="1" '+(setupDefaults.inningsCount===1?'selected':'')+'>1 innings · practice</option></select></div><div class="row"><button class="secondary" id="backToToss">Back</button><button id="confirmMatchSetup">Start scoring →</button></div></div></div>';
  $("setupOversModal")?.remove();document.body.insertAdjacentHTML("beforeend",html);
  $("backToToss").onclick=()=>{$("setupOversModal").remove();showTossPopup();};
  $("confirmMatchSetup").onclick=()=>{
@@ -316,9 +316,9 @@ function prepareNextMatch(mode){
  $("seriesName").value=state.seriesName||"";
  $("teamA").value=state.teams[0]||"Team A";$("teamB").value=state.teams[1]||"Team B";
  $("playersA").value=(state.players[0]||[]).join(", ");$("playersB").value=(state.players[1]||[]).join(", ");
- $("oversLimit").value=state.oversLimit||20;$("inningsCount").value=String(state.inningsCount||2);
+ setupDefaults={oversLimit:state.oversLimit||20,inningsCount:state.inningsCount||2};
  ["teamA","teamB","playersA","playersB"].forEach(id=>$(id).disabled=same);
- $("tossWinner").value="0";$("tossDecision").value="bat";
+
  const hint=$("nextMatchHint");if(hint)hint.remove();
  if(!same){
   $("teamA").focus();

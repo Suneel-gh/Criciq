@@ -290,6 +290,34 @@ function renderSummary(){
  $("inningsReports").innerHTML=state.innings.map(x=>'<div style="margin:18px 0"><h3>'+esc(state.teams[x.batting])+' — '+x.total+'/'+x.wickets+' ('+E.legalOvers(x)+' overs)</h3>'+renderTable(x)+'</div>').join("");
  show("summary");
 }
+function prepareNextMatch(mode){
+ const same=mode==="same";
+ $("matchName").value=(state.name||"Weekend Cricket")+" — Next Match";
+ $("seriesName").value=state.seriesName||"";
+ $("teamA").value=state.teams[0]||"Team A";$("teamB").value=state.teams[1]||"Team B";
+ $("playersA").value=(state.players[0]||[]).join(", ");$("playersB").value=(state.players[1]||[]).join(", ");
+ $("oversLimit").value=state.oversLimit||20;$("inningsCount").value=String(state.inningsCount||2);
+ ["teamA","teamB","playersA","playersB"].forEach(id=>$(id).disabled=same);
+ $("tossWinner").value="0";$("tossDecision").value="bat";
+ const hint=$("nextMatchHint");if(hint)hint.remove();
+ if(!same){
+  $("teamA").focus();
+  $("teamA").select();
+  const note=document.createElement("p");note.id="nextMatchHint";note.className="notice";
+  note.textContent="Update the team names and player lists below. Your previous match remains saved until you start this one.";
+  $("teamA").closest(".field").before(note);
+ }
+ $("nextMatchChoice")?.remove();show("setup");
+}
+function chooseNextMatch(){
+ if(!state){show("setup");return;}
+ if(!state.complete&&!confirm("The current match is still in progress. Start a new match? Export the current match first if you need to keep it."))return;
+ const html='<div class="modal-backdrop" id="nextMatchChoice"><div class="modal"><div class="tag">NEXT MATCH</div><h2>How would you like to set up the next match?</h2><p class="muted">Keep the current squads or enter different teams. Your completed match remains in the series archive.</p><div class="row"><button class="secondary" id="sameTeamsBtn">Use same teams</button><button id="changeTeamsBtn">Change teams</button></div><button class="ghost" id="cancelNextMatch" style="width:100%;margin-top:10px">Cancel</button></div></div>';
+ document.body.insertAdjacentHTML("beforeend",html);
+ $("sameTeamsBtn").onclick=()=>prepareNextMatch("same");
+ $("changeTeamsBtn").onclick=()=>prepareNextMatch("change");
+ $("cancelNextMatch").onclick=()=>$("nextMatchChoice").remove();
+}
 document.addEventListener("click",e=>{
  const run=e.target.closest("[data-run]"),act=e.target.closest("[data-action]"),extra=e.target.closest("[data-extra]");
  if(run)recordRuns(Number(run.dataset.run));
@@ -300,7 +328,7 @@ $("navCurrent").onclick=()=>navigateMatch("current");
 $("navStats").onclick=()=>navigateMatch("stats");
 $("navGraphs").onclick=()=>navigateMatch("graphs");
 $("startBtn").onclick=start;
-$("resetBtn").onclick=()=>{if(confirm("Start a new match? Export the current match first if you need to keep it.")){state=null;history=[];localStorage.removeItem(STORAGE_KEY);show("setup");}};
+$("resetBtn").onclick=chooseNextMatch;
 $("undoBtn").onclick=()=>{if(history.length){state=history.pop();save();render();}};
 $("finishBtn").onclick=finish;
 $("backBtn").onclick=()=>{show("match");render();};

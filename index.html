@@ -54,11 +54,9 @@ button{background:var(--lime);color:#241307}
  <div class="field"><label>Match name</label><input id="matchName" value="Weekend Cricket"></div>
  <div class="row"><div class="field"><label>Team A</label><input id="teamA" value="Strikers"></div><div class="field"><label>Team B</label><input id="teamB" value="Warriors"></div></div>
  <div class="field"><label>Series name (optional)</label><input id="seriesName" placeholder="e.g. Weekend League 2026"></div>
- <div class="row"><div class="field"><label>Toss won by</label><select id="tossWinner"><option value="0">Team A</option><option value="1">Team B</option></select></div><div class="field"><label>Toss decision</label><select id="tossDecision"><option value="bat">Bat</option><option value="field">Field</option></select></div></div>
- <div class="row"><div class="field"><label>Overs per innings</label><input id="oversLimit" type="number" min="1" max="50" value="20"></div><div class="field"><label>Innings</label><select id="inningsCount"><option value="2">2 innings (limited overs)</option><option value="1">1 innings (practice)</option></select></div></div>
  <div class="field"><label>Team A players (comma separated)</label><textarea id="playersA" rows="2" style="background:#081e19;border:1px solid var(--line);color:var(--text);border-radius:11px;padding:12px">A. Kumar, R. Sharma, V. Patel, S. Reddy, K. Singh, M. Das, P. Rao, N. Khan, D. Joshi, A. Roy, B. Iyer</textarea></div>
  <div class="field"><label>Team B players (comma separated)</label><textarea id="playersB" rows="2" style="background:#081e19;border:1px solid var(--line);color:var(--text);border-radius:11px;padding:12px">S. Mehta, A. Verma, R. Nair, M. Khan, P. Shah, V. Rao, T. Das, K. Reddy, N. Singh, J. Paul, H. Kumar</textarea></div>
- <button id="startBtn" style="width:100%">Start scoring <span aria-hidden="true">→</span></button></div>
+ <button id="startBtn" style="width:100%">Continue to toss <span aria-hidden="true">→</span></button></div>
  <div class="panel span5"><div class="tag">WHAT YOU CAN TRACK</div><h2 style="margin-top:8px">More than a scorecard.</h2>
  <div class="statline"><span>Ball-by-ball scoring</span><strong>01</strong></div><div class="statline"><span>Batting & bowling figures</span><strong>02</strong></div><div class="statline"><span>Partnership & over analysis</span><strong>03</strong></div><div class="statline"><span>Player performance insights</span><strong>04</strong></div><div class="statline"><span>Match result & summary</span><strong>05</strong></div>
  <p class="notice" style="margin-top:18px">Your match is saved automatically in this browser. This starter version works without an account or internet connection.</p></div></div>
@@ -95,11 +93,33 @@ function show(which){$("setup").classList.toggle("hidden",which!=="setup");$("ma
 function save(){if(state)localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
 function innings(){return E.current(state);}
 function snap(){history.push(clone(state));if(history.length>100)history.shift();}
+let pendingMatchConfig=null;
 function start(){
  const a=$("playersA").value.split(",").map(x=>x.trim()).filter(Boolean),b=$("playersB").value.split(",").map(x=>x.trim()).filter(Boolean);
- try{state=E.createMatch({name:$("matchName").value,seriesName:$("seriesName").value,teams:[$("teamA").value,$("teamB").value],players:[a,b],oversLimit:$("oversLimit").value,inningsCount:Number($("inningsCount").value),tossWinner:Number($("tossWinner").value),tossDecision:$("tossDecision").value});}
- catch(e){alert(e.message);return;}
- history=[];save();show("match");render();
+ const teams=[$("teamA").value.trim(),$("teamB").value.trim()];
+ if(!teams[0]||!teams[1]||teams[0]===teams[1]){alert("Enter two different team names.");return;}
+ if(a.length<2||b.length<2||new Set(a).size!==a.length||new Set(b).size!==b.length){alert("Each team needs at least two uniquely named players.");return;}
+ pendingMatchConfig={name:$("matchName").value,seriesName:$("seriesName").value,teams,players:[a,b]};
+ showTossPopup();
+}
+function showTossPopup(){
+ const c=pendingMatchConfig;if(!c)return;
+ const html='<div class="modal-backdrop" id="setupTossModal"><div class="modal"><div class="tag">MATCH SETUP · 1 OF 2</div><h2>Toss details</h2><div class="field"><label>Who won the toss?</label><select id="setupTossWinner"><option value="0">'+esc(c.teams[0])+'</option><option value="1">'+esc(c.teams[1])+'</option></select></div><div class="field"><label>What did they choose?</label><select id="setupTossDecision"><option value="bat">Bat first</option><option value="field">Field first</option></select></div><div class="row"><button class="secondary" id="cancelSetupToss">Back</button><button id="continueToOvers">Continue →</button></div></div></div>';
+ $("setupTossModal")?.remove();document.body.insertAdjacentHTML("beforeend",html);
+ $("cancelSetupToss").onclick=()=>$("setupTossModal").remove();
+ $("continueToOvers").onclick=()=>{pendingMatchConfig.tossWinner=Number($("setupTossWinner").value);pendingMatchConfig.tossDecision=$("setupTossDecision").value;$("setupTossModal").remove();showOversPopup();};
+}
+function showOversPopup(){
+ const html='<div class="modal-backdrop" id="setupOversModal"><div class="modal"><div class="tag">MATCH SETUP · 2 OF 2</div><h2>Match format</h2><div class="field"><label>Overs per innings</label><input id="setupOversLimit" type="number" min="1" max="50" value="20"></div><div class="field"><label>Innings format</label><select id="setupInningsCount"><option value="2">2 innings · limited overs</option><option value="1">1 innings · practice</option></select></div><div class="row"><button class="secondary" id="backToToss">Back</button><button id="confirmMatchSetup">Start scoring →</button></div></div></div>';
+ $("setupOversModal")?.remove();document.body.insertAdjacentHTML("beforeend",html);
+ $("backToToss").onclick=()=>{$("setupOversModal").remove();showTossPopup();};
+ $("confirmMatchSetup").onclick=()=>{
+  const overs=Number($("setupOversLimit").value),count=Number($("setupInningsCount").value);
+  if(!Number.isInteger(overs)||overs<1||overs>50){alert("Choose between 1 and 50 overs.");return;}
+  try{state=E.createMatch({...pendingMatchConfig,oversLimit:overs,inningsCount:count});}
+  catch(e){alert(e.message);return;}
+  $("setupOversModal").remove();pendingMatchConfig=null;history=[];save();show("match");render();
+ };
 }
 function setSelection(field,value){try{state=E.setCrease(state,{[field]:value});save();render();}catch(e){alert(e.message);render();}}
 function transitionRequired(i){const overChange=i.legalBalls>0&&i.legalBalls%6===0;const bowlerChangeNeeded=overChange&&(!state.bowler||state.bowler===i.previousOverBowler);return !i.completed&&!state.complete&&(!state.striker||!state.nonStriker||!state.bowler||bowlerChangeNeeded);}

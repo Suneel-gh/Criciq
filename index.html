@@ -311,6 +311,7 @@ function renderSeriesDashboard(){
   m.innings.forEach((inn,idx)=>{
    const batting=m.teams[inn.batting],bowling=m.teams[inn.bowling],bt=ensureTeam(batting),bw=ensureTeam(bowling);
    scores[batting]=(scores[batting]||[]);scores[batting].push(inn.total);
+   if(!highestTeamScore||inn.total>highestTeamScore.total)highestTeamScore={team:batting,total:inn.total,match:m.name};
    bt.runsFor+=inn.total;bt.wickets+=inn.wickets;bw.runsAgainst+=inn.total;totalRuns+=inn.total;totalWickets+=inn.wickets;totalExtras+=inn.extras?.total||0;
    inn.batters.forEach(p=>{
     const row=ensurePlayer(p.name,batting);row.matches.add(m.id);row.runs+=p.runs;row.balls+=p.balls;row.fours+=p.fours;row.sixes+=p.sixes;row.outs+=p.out?1:0;totalBoundaries+=(p.fours||0)+(p.sixes||0);
